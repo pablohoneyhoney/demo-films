@@ -1,0 +1,7 @@
+{
+  "name": "demo-films",
+  "displayName": "Demo Films",
+  "description": "Films short, polished demo videos of web pages and Mac apps from small scripts: driven at a human pace, filmed whole, cut, encoded at 1080p and checked frame by frame.",
+  "version": "0.1.0",
+  "keywords": ["video", "demo", "screencast", "screen recording", "macos", "playwright"]
+}

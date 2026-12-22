@@ -1,0 +1,13 @@
+# Calculator: a sum typed, the scientific keys shown and put away.
+#! app com.apple.calculator
+#! max 60
+wait 0.5
+roll
+type "1984*12"
+wait 0.4
+key return
+wait 1.2
+menu "View > Scientific"
+wait 1.5
+menu "View > Basic"
+wait 1

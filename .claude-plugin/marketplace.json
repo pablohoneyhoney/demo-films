@@ -1,0 +1,12 @@
+{
+  "name": "demo-films",
+  "owner": { "name": "Demo Films" },
+  "plugins": [
+    {
+      "name": "demo-films",
+      "source": "./",
+      "description": "Films short, polished demo videos of web pages and Mac apps from small scripts.",
+      "keywords": ["video", "demo", "screencast", "macos"]
+    }
+  ]
+}

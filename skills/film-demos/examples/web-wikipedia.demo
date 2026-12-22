@@ -1,0 +1,17 @@
+# Wikipedia: a search typed, a link pointed at, the article scrolled.
+#! url https://en.wikipedia.org/wiki/Main_Page
+#! viewport 1280 720
+#! css #centralNotice, #siteNotice, .frb, .cn-fundraising { display: none !important }
+wait 1
+roll
+click "#searchInput"
+type "Sappho"
+wait 0.8
+key return
+wait for "#firstHeading"
+hover "text=Lesbos"
+wait 2
+move 0.5 0.6
+scroll down 700 1.2
+wait 1
+end
