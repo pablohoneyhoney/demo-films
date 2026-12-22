@@ -221,8 +221,11 @@ async function scroll(dy, seconds) {
   await sleep(0.2);
 }
 
+// Where the pointer presses and when keys go in, for the camera's zooms:
+// `press <epoch> x y` in page points, `typing <from> <to>`.
 async function press(count = 1, button = 'left') {
   await sleep(0.08);
+  log(`press ${now()} ${x.toFixed(1)} ${y.toFixed(1)}`);
   for (let c = 1; c <= count; c++) {
     await page.mouse.down({ button, clickCount: c });
     await sleep(0.06);
@@ -275,11 +278,13 @@ for (const { n, w } of steps) {
       case 'drag': {
         const [[ax, ay], k] = await place(rest);
         await move(ax, ay);
+        log(`press ${now()} ${x.toFixed(1)} ${y.toFixed(1)}`);
         await page.mouse.down(); held = true;
         await sleep(0.2);
         const [[bx, by], m] = await place(rest.slice(k));
         await move(bx, by, Math.min(num(rest, k + m, 1.2), 10));
         await sleep(0.15);
+        log(`press ${now()} ${x.toFixed(1)} ${y.toFixed(1)}`);
         await page.mouse.up(); held = false;
         break;
       }
@@ -288,8 +293,8 @@ for (const { n, w } of steps) {
         if (!['up', 'down'].includes(w[1]) || isNaN(+w[2])) throw new Error('scroll up|down <pixels> [seconds] or scroll to "selector"');
         await scroll((w[1] === 'down' ? 1 : -1) * Math.abs(+w[2]), Math.min(num(w, 3, 0.8), 10));
         break;
-      case 'type': await type(rest.join(' ')); break;
-      case 'key': for (const k of rest) { await page.keyboard.press(chord(k)); await sleep(0.15); } break;
+      case 'type': { const t0 = now(); await type(rest.join(' ')); log(`typing ${t0} ${now()}`); break; }
+      case 'key': { const t0 = now(); for (const k of rest) { await page.keyboard.press(chord(k)); await sleep(0.15); } log(`typing ${t0} ${now()}`); break; }
       case 'js': await page.evaluate(rest.join(' ')); break;
       default: throw new Error(`no step "${w[0]}"`);
     }

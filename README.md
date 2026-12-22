@@ -15,6 +15,7 @@ scroll down 700 1.2
 
 - **Web pages and web apps** play in a real Chrome window with a fresh profile, with a drawn pointer that glides and presses.
 - **Any Mac app** is driven with the real pointer and keys. Its buttons, fields and menus are found by name through accessibility.
+- **Zooms that follow the clicks** (`#! zoom`), eased in and out, as an editor would add them.
 - **Your own app** can play scripts itself through a small demo mode, and plug into the same recorder and finish.
 
 ## Install
@@ -29,6 +30,13 @@ claude plugin install demo-films@demo-films
 (or `/plugin marketplace add pablohoneyhoney/demo-films` and `/plugin install demo-films@demo-films` inside a session). It loads in sessions started after the install. To take a newer version later: `claude plugin marketplace update demo-films`, then install again.
 
 Then ask for a demo ("film a 20 second clip of signing up on our staging site"). The skill writes the script, asks before taking over the Mac, films it, checks the contact sheet, and refilms what is wrong.
+
+### Other agents
+
+Nothing in the skill depends on one agent: it is plain command-line tools and a `SKILL.md` in the open Agent Skills format. Any agent that can run shell commands on a Mac and look at an image can use it.
+
+- **Agents that read skills** (Codex, Gemini CLI, Cursor and others): clone this repository and link or copy `skills/film-demos` into the folder where the agent looks for skills, such as `~/.codex/skills/` for Codex.
+- **Any other agent:** clone it and point the agent at [AGENTS.md](AGENTS.md), or open the agent in the clone, where agents that read `AGENTS.md` pick it up by themselves.
 
 ## Needs
 

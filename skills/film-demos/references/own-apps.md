@@ -12,6 +12,7 @@ Build the mode only when the app driver (references/apps.md) cannot do the job; 
 2. It waits for the file `$FILM_LOG.go` to exist, then plays.
 3. It writes `roll <epoch seconds>` where the film begins and `end <epoch seconds>` where it ends (epoch seconds with decimals, the wall clock).
 4. It waits for `$FILM_LOG.close`, then quits the app and writes `done`. On any failure it writes `failed: <reason>` and exits.
+5. For `#! zoom`, it also writes `press <epoch> <x> <y>` at each click, in screen points from the top left of the main display, and `typing <from epoch> <to epoch>` around each run of keys. A driver that writes neither gets no zooms.
 
 The recorder films the display showing only that pid's windows (and those of `#! keep` apps), so menus and popovers the app opens are in the film; the encoder crops to the app's largest window.
 

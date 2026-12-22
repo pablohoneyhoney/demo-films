@@ -1,6 +1,7 @@
 # Wikipedia: a search typed, a link pointed at, the article scrolled.
 #! url https://en.wikipedia.org/wiki/Main_Page
 #! viewport 1280 720
+#! zoom
 #! css #centralNotice, #siteNotice, .frb, .cn-fundraising { display: none !important }
 wait 1
 roll

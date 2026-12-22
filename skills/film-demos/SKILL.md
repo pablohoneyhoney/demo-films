@@ -51,6 +51,9 @@ macOS shows each request once; after that it is set in System Settings only. Onl
 | `#! keep com.apple.finder` | another app's windows kept in the film (up to 4) |
 | `#! cursor on` / `off` | the Mac's own pointer in the film (on for apps, off for web, which draws its own) |
 | `#! frame window` / `page` | web only: the whole browser window, or the page alone (default) |
+| `#! zoom` / `#! zoom 1.4` | the camera zooms in on each click (by 1.6, or the number given), holds while the hand works nearby (typing, more clicks), pans between clicks, and eases out when it rests; the film starts and ends out. Off by default |
+
+Zoom suits clips about one control or one field (a search, a form, a button and its result). Leave it off when the point is the whole window changing (a mode switch, a layout), and check the sheet that nothing the viewer needs is zoomed out of shot. Clicks on menus of the menu bar never zoom; hovers and scrolls do not either.
 
 A film is the window fitted whole into 1920 by 1080: a 16:9 window (`#! window 1536 864` for apps, `#! viewport 1280 720` for web) fills it exactly; any other shape gets bands of the fill colour, never a crop.
 

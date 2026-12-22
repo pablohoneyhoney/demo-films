@@ -334,6 +334,9 @@ final class Hand {
     var pace = 0.07      // mean seconds a letter
     var glide = 0.6      // seconds a move takes
     var rng = SystemRandomNumberGenerator()
+    /// Where the hand presses and when it types, for the camera's zooms:
+    /// `press <epoch> x y` in screen points, `typing <from> <to>`.
+    var log: Log? = nil
 
     init(app: NSRunningApplication) {
         self.app = app
@@ -389,9 +392,11 @@ final class Hand {
         }
     }
 
-    func click(at p: CGPoint, count: Int = 1, right: Bool = false) {
+    func click(at p: CGPoint, count: Int = 1, right: Bool = false, camera: Bool = true) {
         move(to: p)
         Thread.sleep(forTimeInterval: 0.08)
+        // A menu of the menu bar is no place to zoom to: its presses are left out.
+        if camera { log?.line(String(format: "press %.3f %.1f %.1f", epoch(), p.x, p.y)) }
         let (down, up): (CGEventType, CGEventType) = right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
         for c in 1...max(1, min(count, 3)) {
             for type in [down, up] {
@@ -406,10 +411,12 @@ final class Hand {
     func drag(from a: CGPoint, to b: CGPoint, seconds: Double) {
         move(to: a)
         Thread.sleep(forTimeInterval: 0.1)
+        log?.line(String(format: "press %.3f %.1f %.1f", epoch(), a.x, a.y))
         post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: a, mouseButton: .left))
         Thread.sleep(forTimeInterval: 0.2)
         move(to: b, seconds: seconds, dragging: true)
         Thread.sleep(forTimeInterval: 0.15)
+        log?.line(String(format: "press %.3f %.1f %.1f", epoch(), b.x, b.y))
         post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: b, mouseButton: .left))
     }
 
@@ -488,7 +495,7 @@ final class Hand {
         guard let top = children(bar).first(where: { (ax($0, kAXTitleAttribute) as String?) == parts[0] }), let f = frame(of: top) else {
             throw StepError(description: "no menu \"\(parts[0])\"")
         }
-        click(at: CGPoint(x: f.midX, y: f.midY))
+        click(at: CGPoint(x: f.midX, y: f.midY), camera: false)
         var holder = top
         for (i, part) in parts.dropFirst().enumerated() {
             var item: AXUIElement? = nil
@@ -504,7 +511,7 @@ final class Hand {
                 throw StepError(description: "no item \"\(part)\" in \(parts[0])")
             }
             let p = CGPoint(x: r.minX + min(r.width * 0.3, 60), y: r.midY)
-            if i == parts.count - 2 { click(at: p) } else { move(to: p); Thread.sleep(forTimeInterval: 0.35) }
+            if i == parts.count - 2 { click(at: p, camera: false) } else { move(to: p); Thread.sleep(forTimeInterval: 0.35) }
             holder = item
         }
     }
@@ -512,6 +519,11 @@ final class Hand {
     func play(_ w: [String], log: Log) throws {
         let rest = w.dropFirst()
         func number(_ i: Int, _ fallback: Double) -> Double { i < w.count ? Double(w[i]) ?? fallback : fallback }
+        self.log = log
+        let started = epoch()
+        defer {
+            if w[0] == "type" || w[0] == "key" { log.line(String(format: "typing %.3f %.3f", started, epoch())) }
+        }
         switch w[0] {
         case "roll": log.line(String(format: "roll %.3f", epoch()))
         case "end": break

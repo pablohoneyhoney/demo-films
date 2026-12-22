@@ -183,7 +183,7 @@ def corner_radius(mov, t, cx, cy, cw, ch):
 
 # The cut
 
-def encode(work, out_mp4, frame_mode, fill, max_mb, tail):
+def encode(work, out_mp4, frame_mode, fill, max_mb, tail, zoom=0):
     mov = os.path.join(work, "film.mov")
     rec = read(mov + ".log")
     play = read(os.path.join(work, "play.log"))
@@ -204,6 +204,11 @@ def encode(work, out_mp4, frame_mode, fill, max_mb, tail):
     at_roll = [w for w in windows if w[0] <= t_roll] or windows[:1]
     rects = [(max(t_roll, at_roll[-1][0]),) + at_roll[-1][1:]] + [w for w in windows if t_roll < w[0] <= t_end]
     rects = rects[:24]   # capped: a window that keeps moving is filmed in its first 24 places
+    _, wx, wy, ww, wh = rects[0]
+    page = re.search(r"inner=(\d+) (\d+)", play)
+    # Where the hand's own points start, in screen points: the page's top
+    # left for web scripts (they log page points), the screen's for apps.
+    hx, hy = (wx + (ww - int(page.group(1))) / 2, wy + wh - int(page.group(2))) if page else (0.0, 0.0)
     if frame_mode == "page":
         r = re.search(r"inner=(\d+) (\d+) outer=(\d+) (\d+)", play)
         iw, ih, ow, oh = map(int, r.groups())
@@ -281,7 +286,20 @@ def encode(work, out_mp4, frame_mode, fill, max_mb, tail):
                   f";{region}format=gray[reg];[reg][lit]blend=all_mode=multiply,format=gbrp[mk]"
                   f";[{label}]format=gbrp[base];[base][vorig][mk]maskedmerge[vt]")
         label = "vt"
-    graph += f";[{label}]pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x{fill},fps=60,format=yuv420p"
+    graph += f";[{label}]pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x{fill},fps=60"
+    keys = []
+    if zoom:
+        # The hand's presses in the film's own points (1920x1080, from roll).
+        ox, oy = (1920 - sw) / 2, (1080 - sh) / 2
+        def film_point(x, y):
+            return (((hx + x) * scale - cx) * f + ox, ((hy + y) * scale - cy) * f + oy)
+        presses = [(float(l.split()[1]) - t_roll,) + film_point(float(l.split()[2]), float(l.split()[3]))
+                   for l in play.splitlines() if l.startswith("press ")]
+        typings = [(float(l.split()[1]) - t_roll, float(l.split()[2]) - t_roll)
+                   for l in play.splitlines() if l.startswith("typing ")]
+        keys = camera(presses, typings, stop - start, zoom)
+        graph += camera_filter(keys) if keys else ""
+    graph += ",format=yuv420p"
     for crf in (12, 15, 18, 21, 24):
         subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-c:v", "libx264", "-crf", str(crf),
                         "-preset", "slow", "-tune", "stillimage", "-profile:v", "high", "-level", "4.2",
@@ -292,8 +310,78 @@ def encode(work, out_mp4, frame_mode, fill, max_mb, tail):
             break
         say(f"{mb:.1f} MB at crf {crf}, over {max_mb} MB: again, smaller")
     sizes = "" if len(px) == 1 else f", {len(px)} window sizes"
+    if zoom:
+        n = sum(1 for i, k in enumerate(keys[1:], 1) if k[1] > 1 and keys[i - 1][1] == 1)
+        sizes += f", {n} zoom{'' if n == 1 else 's'}"
     say(f"cut {start:.2f}s to {stop:.2f}s, {cw}x{ch} px from the window{sizes}, corner {radius} px, fill #{fill}")
     return crf
+
+
+# The camera
+
+def camera(presses, typings, length, zoom):
+    """Zooms that follow the hand, as keyframes (t, z, x, y) in the
+    1920x1080 film: in on a press, held while the hand works nearby (more
+    presses, typing), panning from one press to the next, and out once it
+    has been still a while. The film starts and ends out."""
+    W, H = 1920, 1080
+    mid = (W / 2, H / 2)
+    presses = [p for p in presses if 0 <= p[0] <= length][:80]   # capped
+    if not presses or zoom <= 1:
+        return []
+    # Every moment of work: a press, held 1.4 s; typing, at the last press.
+    work = [(t, t + 1.4, (x, y)) for t, x, y in presses]
+    for a, b in typings[:200]:   # capped
+        before = [p for p in presses if p[0] <= a + 0.05]
+        if before and b > 0 and a < length:
+            work.append((max(a, 0), b + 0.6, before[-1][1:]))
+    work.sort()
+    # Moments closer than 1.6 s are one stay of the camera.
+    stays = []
+    for a, b, pt in work:
+        if stays and a - stays[-1]["to"] < 1.6:
+            st = stays[-1]
+            st["to"] = max(st["to"], b)
+            if pt != st["points"][-1][1]:
+                st["points"].append((a, pt))
+        else:
+            stays.append({"from": a, "to": b, "points": [(a, pt)]})
+    keys = [(0.0, 1.0) + mid]
+    for st in stays:
+        a = max(st["from"], keys[-1][0] + 0.8)
+        b = min(st["to"], length - 1.0)
+        if b <= a:
+            continue
+        keys.append((a - 0.7, 1.0) + mid)
+        keys.append((a, zoom) + st["points"][0][1])
+        for t, pt in st["points"][1:]:
+            if t >= b:
+                break
+            if t - 0.5 > keys[-1][0]:
+                keys.append((t - 0.5, zoom) + keys[-1][2:])
+            keys.append((max(t, keys[-1][0] + 0.2), zoom) + pt)
+        if b > keys[-1][0]:
+            keys.append((b, zoom) + keys[-1][2:])
+        keys.append((keys[-1][0] + 0.8, 1.0) + mid)
+    keys = [k for i, k in enumerate(keys) if i == 0 or k[0] > keys[i - 1][0]][:160]   # capped
+    return keys if len(keys) > 1 else []
+
+
+def camera_filter(keys):
+    """The keyframes as a scale and a crop that run on the film's clock,
+    eased between keys."""
+    def curve(i):
+        expr = f"{keys[-1][i]:.4f}"
+        for (t0, *v0), (t1, *v1) in reversed(list(zip(keys, keys[1:]))):
+            a, b = v0[i - 1], v1[i - 1]
+            u = f"clip((t-{t0:.3f})/{t1 - t0:.3f},0,1)"
+            ease = f"({u}*{u}*{u}*({u}*(6*{u}-15)+10))"
+            seg = f"{a:.4f}" if abs(b - a) < 1e-4 else f"({a:.4f}+{b - a:.4f}*{ease})"
+            expr = f"if(lt(t,{t1:.3f}),{seg},{expr})"
+        return expr
+    z, x, y = curve(1), curve(2), curve(3)
+    return (f",scale=w='trunc(1920*{z}/2)*2':h='trunc(1080*{z}/2)*2':eval=frame:flags=lanczos"
+            f",crop=1920:1080:x='clip(({x})*iw/1920-960,0,iw-1920)':y='clip(({y})*ih/1080-540,0,ih-1080)'")
 
 
 def sheet(mp4, frames=12):
@@ -388,7 +476,10 @@ def film(a):
     if not ended or ended.startswith("failed"):
         die(ended or f"the take ran past {seconds:.0f} seconds (raise `#! max`)")
 
-    crf = encode(work, out_mp4, frame_mode, fill, a.max_mb, tail)
+    # `#! zoom` or `#! zoom on`: in by 1.6 on each press; `#! zoom 1.4`: by that.
+    z = ((h.get("zoom") or ["off"])[0].split() or ["on"])[0]
+    zoom = 0.0 if z in ("off", "no") else 1.6 if z == "on" else min(max(float(z), 1.0), 3.0)
+    crf = encode(work, out_mp4, frame_mode, fill, a.max_mb, tail, zoom)
     png = sheet(out_mp4)
     mb = os.path.getsize(out_mp4) / 1e6
     say(f"done: {out_mp4} ({mb:.1f} MB, crf {crf})")
