@@ -2,7 +2,9 @@
 
 Uploading and editing a post are visible to others: ask before each, and keep the post's status as it is (a draft stays a draft).
 
-## WordPress.com, through its MCP tools
+## WordPress.com
+
+These steps use the WordPress.com MCP server's tools, for an agent that has that server connected; the names below are the ones it gives. Without it, the WordPress REST API does the same work: upload each file to the site's `media` endpoint, then update the post's content.
 
 1. **Size.** Find the site's upload limit first; many sites stop near 20 MB. Film with `--max-mb` a little under it, rather than re-encoding by hand.
 2. **Upload.** `wpcom-media-upload` gives one upload grant per file. Send each file to its grant's URL with `curl` from a short script that reads the grants from a temporary file. Then call `wpcom-media-create` with the grant's `upload_ref`, the file's `sha256` and the post's id. Delete the file of grants when done, and never print a grant's token into the conversation or a log.

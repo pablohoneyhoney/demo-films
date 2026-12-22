@@ -1,6 +1,6 @@
 # Demo Films
 
-Short, polished demo videos of web pages and Mac apps, made from small scripts.
+Short, polished demo videos of web pages and Mac apps, made from small scripts, by any coding agent or by hand.
 
 A script says what happens, one step a line. A driver plays it at a human pace while a recorder films the window at the screen's full resolution. The take is then cut, kept whole (never cropped into), encoded at 1080p60 and laid out as a contact sheet to check by.
 
@@ -20,23 +20,38 @@ scroll down 700 1.2
 
 ## Install
 
-Add this repository as a plugin marketplace, then install the plugin from it:
+Demo Films is a skill in the open [Agent Skills](https://agentskills.io) format plus plain command-line tools. Nothing in it calls one vendor's model or API, so it works with any coding agent that can run shell commands on a Mac and look at an image: Codex, Gemini CLI, Claude Code, Cursor, GitHub Copilot, OpenCode and others.
+
+**With the `skills` installer**, which knows where each agent keeps its skills:
 
 ```
-claude plugin marketplace add pablohoneyhoney/demo-films
-claude plugin install demo-films@demo-films
+npx skills add pablohoneyhoney/demo-films -g
 ```
 
-(or `/plugin marketplace add pablohoneyhoney/demo-films` and `/plugin install demo-films@demo-films` inside a session). It loads in sessions started after the install. To take a newer version later: `claude plugin marketplace update demo-films`, then install again.
+**By hand:** clone the repository and link the skill into your agent's skills folder:
 
-Then ask for a demo ("film a 20 second clip of signing up on our staging site"). The skill writes the script, asks before taking over the Mac, films it, checks the contact sheet, and refilms what is wrong.
+```
+git clone https://github.com/pablohoneyhoney/demo-films ~/demo-films
+mkdir -p ~/.agents/skills
+ln -s ~/demo-films/skills/film-demos ~/.agents/skills/film-demos
+```
 
-### Other agents
+`~/.agents/skills` is the shared folder that Codex and Gemini CLI read. Some agents use their own folder instead:
 
-Nothing in the skill depends on one agent: it is plain command-line tools and a `SKILL.md` in the open Agent Skills format. Any agent that can run shell commands on a Mac and look at an image can use it.
+| Agent | User skills folder |
+|---|---|
+| Codex, Gemini CLI | `~/.agents/skills` |
+| Claude Code | `~/.claude/skills` |
+| Cursor | `~/.cursor/skills` |
+| GitHub Copilot | `~/.copilot/skills` |
 
-- **Agents that read skills** (Codex, Gemini CLI, Cursor and others): clone this repository and link or copy `skills/film-demos` into the folder where the agent looks for skills, such as `~/.codex/skills/` for Codex.
-- **Any other agent:** clone it and point the agent at [AGENTS.md](AGENTS.md), or open the agent in the clone, where agents that read `AGENTS.md` pick it up by themselves.
+Update with `git pull` in the clone. Agents load skills when a session starts, so open a new one after installing.
+
+**Agents without skills:** open the agent in the clone, or point it at [AGENTS.md](AGENTS.md). Agents that read `AGENTS.md` pick it up by themselves.
+
+**As a Claude Code plugin**, if you prefer plugins to a skills folder: `claude plugin marketplace add pablohoneyhoney/demo-films`, then `claude plugin install demo-films@demo-films`.
+
+Then ask for a demo ("film a 20 second clip of signing up on our staging site"). The agent writes the script, asks before taking over the Mac, films it, checks the contact sheet, and refilms what is wrong.
 
 ## Needs
 
