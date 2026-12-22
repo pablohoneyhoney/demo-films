@@ -1,12 +1,19 @@
 {
   "name": "demo-films",
-  "owner": { "name": "Demo Films" },
+  "owner": {
+    "name": "Pablo Honey"
+  },
   "plugins": [
     {
       "name": "demo-films",
       "source": "./",
       "description": "Films short, polished demo videos of web pages and Mac apps from small scripts.",
-      "keywords": ["video", "demo", "screencast", "macos"]
+      "keywords": [
+        "video",
+        "demo",
+        "screencast",
+        "macos"
+      ]
     }
   ]
 }

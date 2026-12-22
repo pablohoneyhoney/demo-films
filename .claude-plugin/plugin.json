@@ -2,6 +2,12 @@
   "name": "demo-films",
   "description": "Films short, polished demo videos of web pages and Mac apps from small scripts: driven at a human pace, filmed whole, cut, encoded at 1080p and checked frame by frame.",
   "version": "0.1.0",
+  "author": {
+    "name": "Pablo Honey"
+  },
+  "homepage": "https://github.com/pablohoneyhoney/demo-films",
+  "repository": "https://github.com/pablohoneyhoney/demo-films",
+  "license": "MIT",
   "keywords": [
     "video",
     "demo",

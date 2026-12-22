@@ -22,9 +22,11 @@ scroll down 700 1.2
 Add this repository as a plugin marketplace, then install the plugin from it:
 
 ```
-/plugin marketplace add <this repository's URL or folder>
-/plugin install demo-films@demo-films
+claude plugin marketplace add pablohoneyhoney/demo-films
+claude plugin install demo-films@demo-films
 ```
+
+(or `/plugin marketplace add pablohoneyhoney/demo-films` and `/plugin install demo-films@demo-films` inside a session). It loads in sessions started after the install. To take a newer version later: `claude plugin marketplace update demo-films`, then install again.
 
 Then ask for a demo ("film a 20 second clip of signing up on our staging site"). The skill writes the script, asks before taking over the Mac, films it, checks the contact sheet, and refilms what is wrong.
 
@@ -48,3 +50,7 @@ python3 skills/film-demos/scripts/film.py sheet ~/Movies/Demo\ Films/my-clip.mp4
 ```
 
 The script formats are in `skills/film-demos/references/`.
+
+## License
+
+MIT. See LICENSE.
