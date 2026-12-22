@@ -17,7 +17,12 @@ Everything runs through `scripts/film.py` in this skill's folder. Read only the 
 
 ## Before the first take on a Mac
 
-Run `python3 scripts/film.py doctor`. It builds the helper (`~/Library/Application Support/demo-films/Demo Films.app`) and asks macOS for Screen Recording (every take) and Accessibility (app scripts). Only the user can turn these on in System Settings: tell them which, and wait. A rebuild of the helper (its Swift source changed) means granting both again, so do not edit the helper casually. Web scripts also need `node`; the first web take installs `playwright-core` into `~/Library/Caches/demo-films/node`.
+Run `python3 scripts/film.py doctor` (with `--app <bundle id>` before an app script). It builds the helper (`~/Library/Application Support/demo-films/Demo Films.app`) and asks macOS for what it needs:
+
+- **Screen Recording**, for every take: Privacy & Security > Screen & System Audio Recording > Demo Films.
+- **Control of each app an app script drives**, from macOS 27.3: Privacy & Security > System & App Protection Override > Demo Films (added with + > Recently Requested if missing) > Choose Apps, that app set to Allow. Set it per app; the global "Override System Protections" is far more than a demo needs. Before 27.3 it is the one Accessibility switch.
+
+macOS shows each request once; after that it is set in System Settings only. Only the user can give these: tell them which, and wait. The helper is signed with the Mac's developer identity when there is one, so a rebuild keeps its grants; signed ad hoc (no identity), every rebuild means granting again. Web scripts also need `node`; the first web take installs `playwright-core` into `~/Library/Caches/demo-films/node`.
 
 ## The loop
 
@@ -51,7 +56,7 @@ A film is the window fitted whole into 1920 by 1080: a 16:9 window (`#! window 1
 
 ## What goes wrong (watch for these as you work)
 
-- **A grant that does not take.** macOS ties a grant to one build of the helper. If the user turned Demo Films on but `doctor` still says `no`, the switch belongs to an earlier build: they remove that entry with the minus button, you run `doctor` again, and they turn on the new one. Removing a grant is the user's to do, or yours only with their yes (`tccutil reset ScreenCapture dev.demo-films.helper`, and `Accessibility`).
+- **A grant that does not take.** macOS ties a grant to the helper's signature. If the user turned Demo Films on but `doctor` still says `no`, the switch belongs to an earlier build: they remove that entry with the minus button, you run `doctor` again, and they turn on the new one. Removing a grant is the user's to do, or yours only with their yes (`tccutil reset ScreenCapture dev.demo-films.helper`, and `Accessibility`).
 - **The Mac was used during a take.** A click elsewhere, or another app coming to the front, sends the driver's keys astray. The symptom is a failed step or a film of the wrong thing. Ask the user to leave it, and film again.
 - **A stray window in shot.** The film shows only the target app (and apps in `#! keep`). But a kept app shows all of its windows: close a kept Finder's other windows first (ask the user; they are theirs).
 - **The wrong content.** App scripts open a fresh instance with no restored windows. Still, give the app demo content (`#! open <file>`) rather than letting it show the user's own documents. Web takes run in a fresh browser profile with no sign-ins.

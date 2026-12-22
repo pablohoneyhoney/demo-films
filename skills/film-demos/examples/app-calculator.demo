@@ -1,6 +1,11 @@
 # Calculator: a sum typed, the scientific keys shown and put away.
 #! app com.apple.calculator
 #! max 60
+# Set the scene before roll: Basic keys and a clear display (Calculator
+# keeps both from its last use).
+menu "View > Basic"
+key escape
+key escape
 wait 0.5
 roll
 type "1984*12"

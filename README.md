@@ -33,11 +33,11 @@ Then ask for a demo ("film a 20 second clip of signing up on our staging site").
 - macOS 14 or later, and the Swift toolchain (Xcode or its command line tools), to build the small helper app on first use.
 - `ffmpeg` (`brew install ffmpeg`).
 - `node` for web scripts (`brew install node`). The first web take installs `playwright-core` into `~/Library/Caches/demo-films/node`.
-- Two grants for the helper, **Demo Films**, in System Settings > Privacy & Security:
+- Grants for the helper, **Demo Films**, in System Settings > Privacy & Security:
   - **Screen & System Audio Recording**, for every take.
-  - **Accessibility**, for app scripts.
+  - For app scripts, **System & App Protection Override** > Demo Films > Choose Apps, each app a script drives set to Allow (macOS 27.3 and later; before that, **Accessibility**).
 
-  `python3 skills/film-demos/scripts/film.py doctor` builds the helper and opens both panes.
+  `python3 skills/film-demos/scripts/film.py doctor [--app <bundle id>]` builds the helper and asks for them. With a developer identity on the Mac the helper is signed with it, and keeps its grants when rebuilt.
 
 ## By hand
 

@@ -17,14 +17,43 @@
 //       Lists what a running app's window and menu bar hold, by role and
 //       name, for writing its script.
 //
-//   demofilms check [--ask] --log <file>
-//       Writes whether Screen Recording and Accessibility are granted; with
-//       --ask, asks the Mac for them.
+//   demofilms check [--ask] [--app <bundle id>] --log <file>
+//       Writes whether the helper may film the screen, send clicks and
+//       keys, and drive the app named; with --ask, asks the Mac for them.
 import AppKit
 import ApplicationServices
 import AVFoundation
 import CoreMedia
 import ScreenCaptureKit
+
+// MARK: Access
+
+/// Whether the helper may drive `bundleID` through accessibility. Since
+/// macOS 27.3 access is given app by app: asking shows the user a dialog
+/// for that one app. Before 27.3 it is the one Accessibility switch.
+func axAllowed(_ bundleID: String?, ask: Bool) -> Bool {
+    var opts: [String: Any] = [:]
+    if ask { opts[kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String] = true }
+    if #available(macOS 27.3, *), let bundleID {
+        opts[kAXTrustedCheckOptionTargetBundleIdentifier as String] = bundleID
+    }
+    return AXIsProcessTrustedWithOptions(opts as CFDictionary)
+}
+
+/// Asks for what the app driver needs (driving `bundleID`, and posting
+/// clicks and keys). The answers are advisory (the SDK says so, and on
+/// 27.3 a per-app Allow can still read as no), so a no is logged and the
+/// take goes on: an app that truly refuses shows no window to the driver,
+/// and the take fails there with what to allow.
+func askForControl(of bundleID: String, log: Log) {
+    if !axAllowed(bundleID, ask: true) {
+        log.line("note: macOS reports no control of \(bundleID) yet; trying")
+    }
+    if !CGPreflightPostEventAccess() {
+        _ = CGRequestPostEventAccess()
+        log.line("note: macOS reports no sending of clicks and keys yet; trying")
+    }
+}
 
 // MARK: Logging and arguments
 
@@ -518,7 +547,6 @@ func play(_ args: [String]) async {
     }
     let log = Log(logPath)
     func fail(_ s: String) -> Never { log.line("failed: \(s)"); exit(1) }
-    guard AXIsProcessTrusted() else { fail("Accessibility is not granted to Demo Films (film.py doctor)") }
     let script: Script
     do { script = try Script(path: args[1]) } catch { fail("cannot read \(args[1])") }
     guard let target = script.header("app") else { fail("no `#! app` line") }
@@ -537,6 +565,7 @@ func play(_ args: [String]) async {
     if !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty, script.header("allow-running") == nil {
         fail("\(bundleID) is already open; quit it first (or add `#! allow-running`)")
     }
+    askForControl(of: bundleID, log: log)
     let config = NSWorkspace.OpenConfiguration()
     config.createsNewApplicationInstance = true
     config.activates = true
@@ -552,13 +581,20 @@ func play(_ args: [String]) async {
 
     // Its window, sized and set in the middle of the main display.
     var win: AXUIElement? = nil
-    for _ in 0..<150 {
+    // Up to 90 seconds: the first time a script drives an app, macOS may
+    // ask the user whether Demo Films may control it, and waits for them.
+    for i in 0..<900 {
         if app.isTerminated { fail("the app quit as it opened (another copy already open?)") }
         win = ax(hand.root, kAXMainWindowAttribute) ?? (ax(hand.root, kAXWindowsAttribute) as [AXUIElement]?)?.first
         if win != nil { break }
+        if i == 40 { log.line("waiting: if macOS asks whether Demo Films may control \(bundleID), allow it") }
         try? await Task.sleep(for: .milliseconds(100))
     }
-    guard let win else { app.forceTerminate(); fail("the app showed no window in 15 seconds") }
+    guard let win else {
+        app.forceTerminate()
+        fail("no window of \(bundleID) could be reached in 90 seconds: is Demo Films allowed to control it? "
+             + "(System Settings > Privacy & Security > System & App Protection Override > Demo Films)")
+    }
     if let size = script.header("window").map(words), size.count == 2, let w = Double(size[0]), let h = Double(size[1]),
        let screen = NSScreen.screens.first {
         let vf = screen.visibleFrame, full = screen.frame
@@ -603,7 +639,7 @@ Task { @MainActor in
     case "names":
         guard args.count >= 2, let path = option("--log", in: args) else { exit(2) }
         let log = Log(path)
-        guard AXIsProcessTrusted() else { log.line("failed: Accessibility is not granted to Demo Films"); exit(1) }
+        askForControl(of: args[1], log: log)
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: args[1]).first else {
             log.line("failed: \(args[1]) is not open"); exit(1)
         }
@@ -623,11 +659,15 @@ Task { @MainActor in
         exit(0)
     case "check":
         guard let path = option("--log", in: args) else { exit(2) }
+        let target = option("--app", in: args)
         if args.contains("--ask") {
             if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
-            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+            if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }
+            if let target { _ = axAllowed(target, ask: true) }
         }
-        Log(path).line("screen=\(CGPreflightScreenCaptureAccess() ? "yes" : "no") accessibility=\(AXIsProcessTrusted() ? "yes" : "no")")
+        var line = "screen=\(CGPreflightScreenCaptureAccess() ? "yes" : "no") events=\(CGPreflightPostEventAccess() ? "yes" : "no")"
+        if let target { line += " control=\(axAllowed(target, ask: false) ? "yes" : "no")" }
+        Log(path).line(line)
         exit(0)
     default:
         print("usage: demofilms record|play|check ...")

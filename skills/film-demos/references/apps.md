@@ -1,6 +1,6 @@
 # App scripts
 
-An app script drives any Mac app the way a person would: the real pointer glides to things and clicks them, keys are typed at a hand's pace, and menus are opened from the menu bar. The pointer is in the film, so the cursor changes shape over text and links as it does for a person. It needs the Accessibility grant (`film.py doctor`).
+An app script drives any Mac app the way a person would: the real pointer glides to things and clicks them, keys are typed at a hand's pace, and menus are opened from the menu bar. The pointer is in the film, so the cursor changes shape over text and links as it does for a person. It needs Demo Films allowed to control that app: `film.py doctor --app <bundle id>`, then System & App Protection Override in System Settings (SKILL.md).
 
 ```
 #! app com.apple.calculator
@@ -50,7 +50,9 @@ A target is the name of something in the app in quotes, optionally with which on
 
 ## Things to know
 
-- **Menus of the menu bar** open at the top of the screen, outside the window, so the film shows only the part of a menu that falls over the window. For a clip about a menu, prefer a context menu (`rightclick`) or a shortcut, or make the window reach the top of the screen.
+- **Menus of the menu bar** drop from the top of the screen. The film holds the window and whatever the app draws beside it (a menu, a sheet, a popover), so the part of a menu that hangs over the window's box shows whole; a part above the window does not. A window placed near the top of the screen keeps a menu in view.
+- **Windows that change size** (a mode switched, a sidebar opened) are filmed in a box that holds every size they take, with the window where it really is in that box. What the window does not cover takes the fill colour.
+- **Apps remember their last state** (a display, a mode, a selection). Set the scene before `roll`: a `menu` or `key` step there is not filmed. The Calculator example clears its display and picks Basic first.
 - **Documents and autosave.** An app that autosaves may keep what the take typed and show it to the user next time. Film on a copy of demo files in a scratch folder (`#! open`), and prefer apps or documents where that does not matter.
 - **Apps with one instance only** (Finder, some system apps) cannot be launched fresh. Film them as a second app beside the one the script drives (`#! keep com.apple.finder`), with the user's go-ahead and their other windows closed.
 - **Layouts with no names.** Canvases and custom views often have nothing for accessibility to name. Use shares of the window, measured off a frame of an earlier take. When a clip needs to hit app internals precisely (a word in a text, an object on a canvas), a demo mode inside the app is the better driver: references/own-apps.md.

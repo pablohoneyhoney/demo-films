@@ -4,7 +4,8 @@ filmed by the Demo Films helper, cut to the take, the whole window or page
 kept, encoded at 1080p, with a contact sheet to check it by.
 
   film.py <script> [--out DIR] [--name NAME] [--max-mb N] [--keep-master]
-  film.py doctor          builds the helper and asks for its two grants
+  film.py doctor [--app <bundle id>]
+                          builds the helper and asks for its grants
   film.py names <bundle id>   what an open app's window and menus are named
   film.py sheet <film.mp4> [--frames 12]
 
@@ -47,16 +48,29 @@ def need(tool):
 
 # The helper
 
+def signing_identity():
+    """The Mac's developer identity, if it has one. Signed with it, the
+    helper keeps its grants when it is built again; signed ad hoc, every
+    build is a new app to macOS and asks again."""
+    out = subprocess.run(["security", "find-identity", "-v", "-p", "codesigning"], capture_output=True, text=True).stdout
+    for kind in ("Developer ID Application", "Apple Development"):
+        m = re.search(r"\) ([0-9A-F]{40}) \"" + kind, out)
+        if m:
+            return m.group(1)
+    return None
+
+
 def build_helper():
-    """The helper app, built again only when its source changes: a new
-    build is a new app to macOS, and its grants would have to be given
-    again."""
+    """The helper app, built again only when its source or signing
+    changes."""
     src = os.path.join(SKILL, "helper", "DemoFilms.swift")
-    digest = hashlib.sha256(open(src, "rb").read()).hexdigest()[:16]
+    identity = signing_identity()
+    digest = hashlib.sha256(open(src, "rb").read() + (identity or "adhoc").encode()).hexdigest()[:16]
     stamp = os.path.join(HELPER, "Contents", "Resources", "source.sha")
     if os.path.exists(stamp) and open(stamp).read().strip() == digest:
         return
-    say("building the Demo Films helper (its grants must be given again after a rebuild)")
+    say("building the Demo Films helper, signed " + ("with this Mac's developer identity" if identity else
+        "ad hoc (no developer identity: its grants must be given again after any rebuild)"))
     macos = os.path.join(HELPER, "Contents", "MacOS")
     os.makedirs(macos, exist_ok=True)
     os.makedirs(os.path.dirname(stamp), exist_ok=True)
@@ -74,7 +88,9 @@ def build_helper():
             "LSUIElement": True,
             "NSScreenCaptureUsageDescription": "Films the window a demo script plays in.",
         }, f)
-    subprocess.run(["codesign", "--force", "--sign", "-", HELPER], capture_output=True)
+    signed = identity and subprocess.run(["codesign", "--force", "--sign", identity, HELPER], capture_output=True).returncode == 0
+    if not signed:
+        subprocess.run(["codesign", "--force", "--sign", "-", HELPER], capture_output=True)
     open(stamp, "w").write(digest)
 
 
@@ -106,13 +122,18 @@ def read(path):
         return ""
 
 
-def wait_for(path, pattern, seconds, also=None):
+def wait_for(path, pattern, seconds, also=None, tell=None):
     """The first line of a log matching `pattern`, waiting for it; a line
-    matching `also` (a failure) ends the wait too."""
+    matching `also` (a failure) ends the wait too, and lines matching
+    `tell` are passed on as they come."""
     end = time.time() + seconds
+    told = set()
     while time.time() < end:
         text = read(path)
         for line in text.splitlines():
+            if tell and re.match(tell, line) and line not in told:
+                told.add(line)
+                say(line)
             if re.match(pattern, line) or (also and re.match(also, line)):
                 return line
         time.sleep(0.1)
@@ -174,44 +195,93 @@ def encode(work, out_mp4, frame_mode, fill, max_mb, tail):
         die("the take is missing its start or end; logs in " + work)
     dw, dh, scale = int(m.group(1)), int(m.group(2)), float(m.group(3))
     t0, t_roll, t_end = float(first.group(1)), float(roll.group(1)), float(end.group(1))
-    # The window as it stood at the end of the take.
+    # The window through the take: the rect it had at roll, then each
+    # change until the end. A window that changes size (a sidebar opened, a
+    # mode switched) is filmed in the box that holds every size it took.
     windows = [tuple(map(float, l.split()[1:])) for l in rec.splitlines() if l.startswith("window ")]
-    before = [w for w in windows if w[0] <= t_end] or windows
-    if not before:
+    if not windows:
         die("the recorder never saw the window")
-    _, x, y, w, h = before[-1]
+    at_roll = [w for w in windows if w[0] <= t_roll] or windows[:1]
+    rects = [(max(t_roll, at_roll[-1][0]),) + at_roll[-1][1:]] + [w for w in windows if t_roll < w[0] <= t_end]
+    rects = rects[:24]   # capped: a window that keeps moving is filmed in its first 24 places
     if frame_mode == "page":
         r = re.search(r"inner=(\d+) (\d+) outer=(\d+) (\d+)", play)
         iw, ih, ow, oh = map(int, r.groups())
         # The page sits at the foot of the window, under the browser's bar.
-        x, y, w, h = x + (w - iw) / 2, y + h - ih, iw, ih
-    cx, cy = max(round(x * scale), 0), max(round(y * scale), 0)
-    cw, ch = min(round(w * scale), dw - cx) // 2 * 2, min(round(h * scale), dh - cy) // 2 * 2
+        rects = [(t, x + (w - iw) / 2, y + h - ih, iw, ih) for t, x, y, w, h in rects]
+    px = [(t, round(x * scale), round(y * scale), round(w * scale), round(h * scale)) for t, x, y, w, h in rects]
+    ux0, uy0 = max(min(p[1] for p in px), 0), max(min(p[2] for p in px), 0)
+    ux1, uy1 = min(max(p[1] + p[3] for p in px), dw), min(max(p[2] + p[4] for p in px), dh)
+    cx, cy = ux0, uy0
+    cw, ch = (ux1 - ux0) // 2 * 2, (uy1 - uy0) // 2 * 2
     start, stop = max(t_roll - t0, 0), t_end - t0 + tail
-    radius = corner_radius(mov, start + 0.2, cx, cy, cw, ch)
+    _, fx, fy, fw, fh = px[0]
+    radius = corner_radius(mov, start + 0.2, fx, fy, fw // 2 * 2, fh // 2 * 2)
     if not fill:
         # The colour just inside the bottom left corner, where the window's
         # own background usually shows.
         inset = max(radius, 6)
-        fill = frame_rgb(mov, start + 0.2, cx + inset, cy + ch - 1 - inset)
+        fill = frame_rgb(mov, start + 0.2, fx + inset, fy + fh - 1 - inset)
     f = min(1920 / cw, 1080 / ch)
     sw, sh = round(cw * f) // 2 * 2, round(ch * f) // 2 * 2
     r_out = radius * f
+    # Outside its main window an app may still draw: a menu, a sheet, a
+    # popover. Those show through the mask; only what filmed black (nothing
+    # there) takes the fill. A page has nothing of its own outside it.
+    through = frame_mode == "window"
     graph = f"[0:v]crop={cw}:{ch}:{cx}:{cy},scale={sw}:{sh}:flags=lanczos"
+    graph += ",format=gbrp,split=3[v0][vorig][vlum]" if through else "[v0]"
     inputs = ["-ss", f"{start:.3f}", "-to", f"{stop:.3f}", "-i", mov]
-    if radius:
-        # What lies outside the rounded corners filmed black: a mask of the
-        # fill colour over it. A page's top corners are square (the
-        # browser's bar is above them).
-        top = "clip(Y,R,H-1-R)" if frame_mode == "window" else "clip(Y,0,H-1-R)"
-        alpha = f"clip((hypot(X-clip(X,R,W-1-R),Y-{top})-R+0.5)*255,0,255)".replace("R", f"{r_out:.2f}")
-        rgb = [int(fill[i:i + 2], 16) for i in (0, 2, 4)]
-        mask = os.path.join(work, "corners.png")
+    # Over each stretch of the take, a mask of the fill colour on all that
+    # is not the window: the box around a smaller size, and what lies
+    # outside the rounded corners (filmed black). For half a second after a
+    # change the mask leaves room for both sizes, while the window resizes.
+    # A page's top corners are square (the browser's bar is above them).
+    stretches = []   # (from, to, x, y, w, h), seconds into the film
+    for i, (t, x, y, w, h) in enumerate(px):
+        a_t = 0 if not i else t - t_roll
+        b_t = px[i + 1][0] - t_roll if i + 1 < len(px) else 1e9
+        if i:
+            _, x0, y0, w0, h0 = px[i - 1]
+            bx, by = min(x, x0), min(y, y0)
+            both = (bx, by, max(x + w, x0 + w0) - bx, max(y + h, y0 + h0) - by)
+            settle = min(a_t + 0.5, b_t)
+            stretches.append((a_t, settle) + both)
+            a_t = settle
+        stretches.append((a_t, b_t, x, y, w, h))
+    rgb = [int(fill[i:i + 2], 16) for i in (0, 2, 4)]
+    label = "v0"
+    for i, (a_t, b_t, x, y, w, h) in enumerate(stretches):
+        L, T = (x - cx) * f, (y - cy) * f
+        Rr, B = L + w * f - 1, T + h * f - 1
+        R = r_out
+        outside = f"lt(X,{L:.2f})+gt(X,{Rr:.2f})+lt(Y,{T:.2f})+gt(Y,{B:.2f})"
+        if R:
+            top = f"clip(Y,{T + R:.2f},{B - R:.2f})" if frame_mode == "window" else f"clip(Y,{T:.2f},{B - R:.2f})"
+            alpha = f"if({outside},255,clip((hypot(X-clip(X,{L + R:.2f},{Rr - R:.2f}),Y-{top})-{R:.2f}+0.5)*255,0,255))"
+        else:
+            alpha = f"if({outside},255,0)"
+        mask = os.path.join(work, f"mask{i}.png")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x{fill}:s={sw}x{sh},format=rgba",
                         "-vf", f"geq=r={rgb[0]}:g={rgb[1]}:b={rgb[2]}:a='{alpha}'", "-frames:v", "1", mask], check=True)
         inputs += ["-i", mask]
-        graph += "[w];[w][1:v]overlay=0:0"
-    graph += f",pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x{fill},fps=60,format=yuv420p"
+        when = "" if len(stretches) == 1 else f":enable='between(t,{a_t:.3f},{b_t - 0.001:.3f})'"
+        if through:
+            graph += f";[{i + 1}:v]split[m{i}][n{i}];[n{i}]alphaextract[g{i}]"
+            if i:
+                graph += f";[{'g0' if i == 1 else f'r{i - 1}'}][g{i}]overlay=0:0{when}[r{i}]"
+        graph += f";[{label}][{f'm{i}' if through else f'{i + 1}:v'}]overlay=0:0{when}[v{i + 1}]"
+        label = f"v{i + 1}"
+    if through:
+        # Where the mask is (alpha of the masks) and something was filmed
+        # (brighter than black), the film shows through.
+        n = len(stretches)
+        region = "[g0]" if n == 1 else f"[r{n - 1}]"
+        graph += (f";[vlum]format=gray,lut=y='if(gt(val,6),255,0)'[lit]"
+                  f";{region}format=gray[reg];[reg][lit]blend=all_mode=multiply,format=gbrp[mk]"
+                  f";[{label}]format=gbrp[base];[base][vorig][mk]maskedmerge[vt]")
+        label = "vt"
+    graph += f";[{label}]pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x{fill},fps=60,format=yuv420p"
     for crf in (12, 15, 18, 21, 24):
         subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-c:v", "libx264", "-crf", str(crf),
                         "-preset", "slow", "-tune", "stillimage", "-profile:v", "high", "-level", "4.2",
@@ -221,7 +291,8 @@ def encode(work, out_mp4, frame_mode, fill, max_mb, tail):
         if not max_mb or mb <= max_mb:
             break
         say(f"{mb:.1f} MB at crf {crf}, over {max_mb} MB: again, smaller")
-    say(f"cut {start:.2f}s to {stop:.2f}s, {cw}x{ch} px from the window, corner {radius} px, fill #{fill}")
+    sizes = "" if len(px) == 1 else f", {len(px)} window sizes"
+    say(f"cut {start:.2f}s to {stop:.2f}s, {cw}x{ch} px from the window{sizes}, corner {radius} px, fill #{fill}")
     return crf
 
 
@@ -284,7 +355,7 @@ def film(a):
     else:
         env = dict(os.environ, FILM_LOG=playlog, FILM_SCRIPT=script)
         proc = subprocess.Popen(h["driver"][0], shell=True, env=env, cwd=os.path.dirname(script))
-    ready = wait_for(playlog, r"ready ", 120, also=r"failed")
+    ready = wait_for(playlog, r"ready ", 150, also=r"failed", tell=r"waiting: |note: ")
     if not ready or ready.startswith("failed"):
         err = read(os.path.join(work, "web.err"))[-1500:]
         die((ready or "the driver never got ready") + ("\n" + err if err else ""))
@@ -328,30 +399,33 @@ def film(a):
         os.remove(mov)
 
 
-def doctor():
+def doctor(app=None):
     need("ffmpeg")
     build_helper()
     log = os.path.join(tempfile.gettempdir(), "demo-films-check.log")
     if os.path.exists(log):
         os.remove(log)
-    helper("check", "--ask", "--log", log)
+    helper("check", "--ask", "--log", log, *(["--app", app] if app else []))
     line = wait_for(log, r"screen=", 20) or "no answer from the helper"
     say(f"helper: {HELPER}\n{line}")
     if "=no" in line:
-        say("If Demo Films is already on in System Settings, that switch belongs to an earlier build of the helper:\n"
+        say("If Demo Films is already on in System Settings, that switch may belong to an earlier build of the helper:\n"
             "select it, remove it with the minus button, run doctor again, and turn on the new one.")
     if "screen=no" in line:
         say("Screen Recording: System Settings > Privacy & Security > Screen & System Audio Recording, turn on Demo Films")
         subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"])
-    if "accessibility=no" in line:
-        say("Accessibility (app scripts only): System Settings > Privacy & Security > Accessibility, turn on Demo Films")
+    if "events=no" in line or "control=no" in line:
+        say("App scripts: System Settings > Privacy & Security > System & App Protection Override > Demo Films\n"
+            "(add it with + > Recently Requested if it is not listed), then Choose Apps and set "
+            + (app or "each app a script drives") + " to Allow. macOS asks only once; after that it is set there.\n"
+            "Before macOS 27.3: Privacy & Security > Accessibility, turn on Demo Films.")
         subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
     say("node: " + (shutil.which("node") or "missing (web scripts need it: brew install node)"))
 
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "doctor":
-        return doctor()
+        return doctor(sys.argv[3] if len(sys.argv) > 3 and sys.argv[2] == "--app" else None)
     if len(sys.argv) > 2 and sys.argv[1] == "names":
         build_helper()
         log = os.path.join(tempfile.gettempdir(), "demo-films-names.log")
